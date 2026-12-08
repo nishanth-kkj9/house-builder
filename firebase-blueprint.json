@@ -1,0 +1,151 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Builder account metadata scoped strictly to the authenticated owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the builder"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Builder display name"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Verified account email stored strictly for the owner"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Profile creation server timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Profile last updated server timestamp"
+        }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "NeighborhoodProject": {
+      "title": "NeighborhoodProject",
+      "description": "Saved multi-lot 3D architectural neighborhood build stored natively as Firestore maps and lists.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Project save slot ID"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display title for the saved neighborhood project"
+        },
+        "selectedStyle": {
+          "type": "string",
+          "enum": ["linen", "sage", "slate", "terracotta"],
+          "description": "Active exterior material style"
+        },
+        "activeStory": {
+          "type": "integer",
+          "description": "Active building floor level (1-8)"
+        },
+        "budget": {
+          "type": "number",
+          "description": "Remaining sandbox construction budget"
+        },
+        "elapsedSeconds": {
+          "type": "number",
+          "description": "Cumulative construction timer in seconds"
+        },
+        "houseCount": {
+          "type": "integer",
+          "description": "Number of distinct houses built"
+        },
+        "partsCount": {
+          "type": "integer",
+          "description": "Number of placed parts"
+        },
+        "footprintSqFt": {
+          "type": "integer",
+          "description": "Total built floor area in square feet"
+        },
+        "maxStory": {
+          "type": "integer",
+          "description": "Highest built floor level (1-8)"
+        },
+        "isAutosave": {
+          "type": "boolean",
+          "description": "Whether this document is the active cloud autosave slot"
+        },
+        "placements": {
+          "type": "array",
+          "description": "Native list of placed components (max 2500)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Project creation server timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Project last updated server timestamp"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "selectedStyle",
+        "activeStory",
+        "budget",
+        "elapsedSeconds",
+        "houseCount",
+        "partsCount",
+        "footprintSqFt",
+        "maxStory",
+        "isAutosave",
+        "placements",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private builder profile document readable and writable strictly by the owning verified user."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": {
+        "$ref": "#/entities/NeighborhoodProject"
+      },
+      "description": "Cloud-saved architectural neighborhood projects owned by the user."
+    }
+  }
+}
