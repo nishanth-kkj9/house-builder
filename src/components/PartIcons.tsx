@@ -64,6 +64,13 @@ export const PartSvgIcon: React.FC<{ type: PartType | 'move' | 'demolish'; class
           <path d="M6 12l6-4.5L18 12" />
         </svg>
       );
+    case 'metal_roof':
+      return (
+        <svg viewBox="0 0 24 24" className={className} fill="none" stroke={stroke} strokeWidth="1.8">
+          <path d="M3 15l9-8 9 8v3.5l-9-7.5-9 7.5V15z" fill="currentColor" fillOpacity="0.24" />
+          <path d="M8 10.5v5.5M12 7v6M16 10.5v5.5" />
+        </svg>
+      );
     case 'hardwood_floor':
     case 'porch_deck':
       return (
@@ -441,6 +448,94 @@ export const PartSvgIcon: React.FC<{ type: PartType | 'move' | 'demolish'; class
           <circle cx="8" cy="7" r="2.2" fill="currentColor" fillOpacity="0.18" />
           <circle cx="16" cy="8" r="2" fill="currentColor" fillOpacity="0.18" />
           <path d="M4.5 18v-4a3.5 3.5 0 017 0v4M13 18v-3a3 3 0 016 0v3" />
+        </svg>
+      );
+    case 'outdoor_bbq_grill':
+      return (
+        <svg viewBox="0 0 24 24" className={className} fill="none" stroke={stroke} strokeWidth="1.8">
+          <path d="M5 10h14a6 6 0 01-12 0" fill="currentColor" fillOpacity="0.16" />
+          <path d="M7 10V7c0-1.5 2-2.5 5-2.5S17 5.5 17 7v3M8 15l-2 5M16 15l2 5M12 16v4" />
+        </svg>
+      );
+    case 'grand_piano':
+      return (
+        <svg viewBox="0 0 24 24" className={className} fill="none" stroke={stroke} strokeWidth="1.8">
+          <path d="M4 13V7a4 4 0 014-4h2c3 0 4 3 7 3h3v7H4z" fill="currentColor" fillOpacity="0.18" />
+          <path d="M4 13h16v3H4zM6 16v4M18 16v4M12 16v3" />
+        </svg>
+      );
+    case 'library_reading_nook':
+      return (
+        <svg viewBox="0 0 24 24" className={className} fill="none" stroke={stroke} strokeWidth="1.8">
+          <rect x="4" y="4" width="16" height="16" rx="1" fill="currentColor" fillOpacity="0.12" />
+          <path d="M4 10h16M4 15h16M8 4v6M12 10v5M16 4v6" />
+        </svg>
+      );
+    case 'vinyl_hifi_console':
+      return (
+        <svg viewBox="0 0 24 24" className={className} fill="none" stroke={stroke} strokeWidth="1.8">
+          <rect x="3" y="6" width="18" height="12" rx="1.5" fill="currentColor" fillOpacity="0.14" />
+          <circle cx="9.5" cy="12" r="3.5" />
+          <circle cx="9.5" cy="12" r="1" fill="currentColor" />
+          <path d="M16 9v6M18 9v6" />
+        </svg>
+      );
+    case 'home_gym_rack':
+      return (
+        <svg viewBox="0 0 24 24" className={className} fill="none" stroke={stroke} strokeWidth="1.8">
+          <path d="M3 12h18M6 8v8M18 8v8M4 10v4M20 10v4" />
+        </svg>
+      );
+    case 'glass_greenhouse':
+      return (
+        <svg viewBox="0 0 24 24" className={className} fill="none" stroke={stroke} strokeWidth="1.8">
+          <path d="M4 10l8-6 8 6v10H4V10z" fill="currentColor" fillOpacity="0.14" />
+          <path d="M12 4v16M4 10h16M9 20v-6h6v6" />
+        </svg>
+      );
+    case 'heritage_oak_swing':
+      return (
+        <svg viewBox="0 0 24 24" className={className} fill="none" stroke={stroke} strokeWidth="1.8">
+          <path d="M9 20v-7M9 13c-3 0-5-2-5-4.5S6.5 4 11 4s7 2 7 4.5-2 4.5-5 4.5H9z" fill="currentColor" fillOpacity="0.16" />
+          <path d="M15 13v4" />
+          <circle cx="15" cy="18.5" r="2" />
+        </svg>
+      );
+    case 'beehive_apiary':
+      return (
+        <svg viewBox="0 0 24 24" className={className} fill="none" stroke={stroke} strokeWidth="1.8">
+          <path d="M6 8h12l1 10H5L6 8z" fill="currentColor" fillOpacity="0.16" />
+          <path d="M4 8h16M6 12h12M5.5 15.5h13M9 18v2M15 18v2" />
+        </svg>
+      );
+    case 'corner_general_store':
+      return (
+        <svg viewBox="0 0 24 24" className={className} fill="none" stroke={stroke} strokeWidth="1.8">
+          <path d="M4 9l1.5-4h13L20 9v11H4V9z" fill="currentColor" fillOpacity="0.14" />
+          <path d="M3 12h18M7 20v-5h4v5M14 15h4v3h-4z" />
+        </svg>
+      );
+    case 'village_windmill':
+      return (
+        <svg viewBox="0 0 24 24" className={className} fill="none" stroke={stroke} strokeWidth="1.8">
+          <path d="M8 21l2-11h4l2 11H8z" fill="currentColor" fillOpacity="0.16" />
+          <path d="M6 4l12 12M18 4L6 16" />
+        </svg>
+      );
+    case 'village_playground':
+      return (
+        <svg viewBox="0 0 24 24" className={className} fill="none" stroke={stroke} strokeWidth="1.8">
+          <path d="M4 20l4-13h8l4 13M8 7h8M11 7v8M15 7v8" />
+          <path d="M9.5 15h3M13.5 15h3" />
+        </svg>
+      );
+    case 'transit_bike_shelter':
+      return (
+        <svg viewBox="0 0 24 24" className={className} fill="none" stroke={stroke} strokeWidth="1.8">
+          <path d="M4 6h14l-1.5 3H4V6z" fill="currentColor" fillOpacity="0.16" />
+          <path d="M6 9v11M16 9v11M4 20h16" />
+          <circle cx="10.5" cy="16" r="2.2" />
+          <circle cx="18" cy="16" r="2.2" />
         </svg>
       );
     case 'move':

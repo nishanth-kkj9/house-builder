@@ -219,6 +219,7 @@ export async function saveCloudProject(
     } else {
       try {
         await updateDoc(ref, {
+          schemaVersion: payload.schemaVersion,
           name: payload.name,
           selectedStyle: payload.selectedStyle,
           activeStory: payload.activeStory,
@@ -254,6 +255,7 @@ export async function saveCloudProject(
     return {
       id: payload.id,
       ownerId: payload.ownerId,
+      schemaVersion: payload.schemaVersion,
       name: payload.name,
       selectedStyle: payload.selectedStyle,
       activeStory: payload.activeStory,

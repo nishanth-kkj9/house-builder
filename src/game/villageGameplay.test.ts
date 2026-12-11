@@ -94,7 +94,7 @@ test('hamlet village preset generates thriving population, spatial synergy, high
   assert.ok(stats.upkeepPerCycle > 100);
   assert.equal(stats.incomePerCycle, Math.max(250, stats.grossIncomePerCycle - stats.upkeepPerCycle));
   assert.ok(stats.incomePerCycle > 3500);
-  assert.equal(stats.ambientWalkerCount, 6);
+  assert.equal(stats.ambientWalkerCount, 24);
   assert.ok(stats.rank.level >= 4);
 
   const evalResult = evaluateVillageContracts(stats, []);
@@ -167,3 +167,79 @@ test('computeVillageRank advances cleanly across all thresholds', () => {
   assert.equal(computeVillageRank(1850).title, 'Grand Village');
   assert.equal(computeVillageRank(2500).nextTitle, null);
 });
+
+test('new realistic objects contribute commerce, civic, nature, and interior synergy rewards', () => {
+  const cottage = applyPresetToPlot([], 'cottage', 'center');
+  const baseStats = computeVillageSimulation(cottage.placements);
+
+  const storeSyn = evaluatePlacementSynergy(cottage.placements, 'corner_general_store', 3, 1);
+  assert.ok(storeSyn.links >= 1);
+  assert.ok(storeSyn.incomeBonus >= 150);
+
+  const windmillSyn = evaluatePlacementSynergy(cottage.placements, 'village_windmill', 3, 1);
+  assert.ok(windmillSyn.links >= 1);
+  assert.ok(windmillSyn.incomeBonus >= 120);
+
+  const playgroundSyn = evaluatePlacementSynergy(cottage.placements, 'village_playground', 3, 1);
+  assert.ok(playgroundSyn.links >= 1);
+  assert.ok(playgroundSyn.incomeBonus >= 80);
+
+  const transitSyn = evaluatePlacementSynergy(cottage.placements, 'transit_bike_shelter', 3, 1);
+  assert.ok(transitSyn.links >= 1);
+  assert.ok(transitSyn.incomeBonus >= 70);
+
+  const enrichedPlacements = [
+    ...cottage.placements,
+    {
+      id: 'piano_test',
+      partType: 'grand_piano' as const,
+      gx: 1,
+      gz: 0,
+      rotY: 0,
+      worldX: 0,
+      worldY: 0.315,
+      worldZ: 0,
+      story: 1,
+    },
+    {
+      id: 'greenhouse_test',
+      partType: 'glass_greenhouse' as const,
+      gx: 4,
+      gz: 2,
+      rotY: 0,
+      worldX: 5,
+      worldY: 0,
+      worldZ: 2,
+      story: 1,
+    },
+    {
+      id: 'store_test',
+      partType: 'corner_general_store' as const,
+      gx: 3,
+      gz: 1,
+      rotY: 0,
+      worldX: 3,
+      worldY: 0,
+      worldZ: 0,
+      story: 1,
+    },
+    {
+      id: 'windmill_test',
+      partType: 'village_windmill' as const,
+      gx: 3,
+      gz: 2,
+      rotY: 0,
+      worldX: 3,
+      worldY: 0,
+      worldZ: 2,
+      story: 1,
+    },
+  ];
+  const enrichedStats = computeVillageSimulation(enrichedPlacements);
+  assert.ok(enrichedStats.incomePerCycle > baseStats.incomePerCycle);
+  assert.ok(enrichedStats.needs.commerce > baseStats.needs.commerce);
+  assert.ok(enrichedStats.needs.civic > baseStats.needs.civic);
+  assert.ok(enrichedStats.needs.nature > baseStats.needs.nature);
+  assert.ok(enrichedStats.population > baseStats.population);
+});
+

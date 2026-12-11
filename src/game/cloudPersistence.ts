@@ -14,6 +14,7 @@ import {
 export const PROJECT_NAME_MAX_LENGTH = 60;
 export const MAX_CLOUD_PLACEMENTS = 2500;
 export const AUTOSAVE_PROJECT_ID = 'autosave_draft';
+export const CLOUD_SCHEMA_VERSION = 2;
 export const ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
 
 const VALID_STYLES = new Set<ExteriorStyleId>(['linen', 'sage', 'slate', 'terracotta']);
@@ -21,6 +22,7 @@ const VALID_STYLES = new Set<ExteriorStyleId>(['linen', 'sage', 'slate', 'terrac
 export interface CloudProjectPayload {
   id: string;
   ownerId: string;
+  schemaVersion: number;
   name: string;
   selectedStyle: ExteriorStyleId;
   activeStory: number;
@@ -37,6 +39,7 @@ export interface CloudProjectPayload {
 export interface CloudProjectSummary {
   id: string;
   ownerId: string;
+  schemaVersion: number;
   name: string;
   selectedStyle: ExteriorStyleId;
   activeStory: number;
@@ -120,6 +123,7 @@ export function buildCloudProjectPayload(params: {
   return {
     id: sanitizeProjectId(params.id),
     ownerId: params.ownerId,
+    schemaVersion: CLOUD_SCHEMA_VERSION,
     name: sanitizeProjectName(params.name),
     selectedStyle,
     activeStory: Math.max(MIN_STORY, Math.min(MAX_STORY, Math.round(rawStory))),
@@ -148,6 +152,20 @@ export function parseCloudProjectSummary(
 ): CloudProjectSummary | null {
   if (!raw || typeof raw !== 'object') return null;
   if (typeof raw.ownerId !== 'string' || !ID_PATTERN.test(raw.ownerId)) return null;
+
+  let schemaVersion = 1;
+  if (raw.schemaVersion !== undefined) {
+    if (
+      typeof raw.schemaVersion !== 'number' ||
+      !Number.isInteger(raw.schemaVersion) ||
+      raw.schemaVersion < 1 ||
+      raw.schemaVersion > 100
+    ) {
+      return null;
+    }
+    schemaVersion = raw.schemaVersion;
+  }
+
   const selectedStyle: ExteriorStyleId =
     typeof raw.selectedStyle === 'string' && VALID_STYLES.has(raw.selectedStyle as ExteriorStyleId)
       ? (raw.selectedStyle as ExteriorStyleId)
@@ -156,6 +174,7 @@ export function parseCloudProjectSummary(
   return {
     id: sanitizeProjectId(typeof raw.id === 'string' ? raw.id : docId),
     ownerId: raw.ownerId,
+    schemaVersion,
     name: sanitizeProjectName(typeof raw.name === 'string' ? raw.name : 'Saved Build'),
     selectedStyle,
     activeStory:
@@ -217,6 +236,7 @@ export function parseCloudProjectRecord(
   return {
     id: summary.id,
     ownerId: summary.ownerId,
+    schemaVersion: summary.schemaVersion,
     name: summary.name,
     selectedStyle: summary.selectedStyle,
     activeStory: summary.activeStory,

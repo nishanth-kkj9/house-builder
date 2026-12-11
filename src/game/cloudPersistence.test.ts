@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  CLOUD_SCHEMA_VERSION,
   AUTOSAVE_PROJECT_ID,
   ID_PATTERN,
   MAX_CLOUD_PLACEMENTS,
@@ -17,9 +18,14 @@ import {
 } from './cloudPersistence';
 import {
   SANDBOX_BUDGET,
+  SAVE_SCHEMA_VERSION,
   createInitialGameState,
   createSandboxPreset,
+  migrateSave,
+  parseSavedNeighborhood,
+  serializeSavedNeighborhood,
 } from './constructionRules';
+import { DEFAULT_SIM_SEED } from './rng';
 
 test('sanitizes project names and enforces length and fallback defaults', () => {
   assert.equal(sanitizeProjectName('   '), 'Untitled Neighborhood');
@@ -174,9 +180,76 @@ test('sanitizes NaN and Infinity values cleanly before cloud serialization', () 
   assert.equal(payload.activeStory, 1);
   assert.equal(payload.budget, SANDBOX_BUDGET);
   assert.equal(payload.elapsedSeconds, 0);
+  assert.equal(payload.schemaVersion, CLOUD_SCHEMA_VERSION);
   assert.equal(Number.isInteger(payload.houseCount), true);
   assert.equal(Number.isInteger(payload.partsCount), true);
   assert.equal(Number.isInteger(payload.footprintSqFt), true);
   assert.equal(Number.isInteger(payload.maxStory), true);
+});
+
+test('local save schema v2 migrates legacy v1 payloads cleanly and stamps simSeed', () => {
+  const preset = createSandboxPreset('cottage', 'west', 'sage');
+  const legacyV1 = {
+    version: 1,
+    budget: 42000,
+    sandboxPlacements: preset.placements,
+    selectedStyle: 'sage',
+    activeStory: 2,
+    elapsedSeconds: 95,
+  };
+  const migrated = migrateSave(legacyV1);
+  assert.ok(migrated);
+  assert.equal(migrated.schemaVersion, SAVE_SCHEMA_VERSION);
+  assert.equal(migrated.schemaVersion, 2);
+  assert.equal(migrated.simSeed, DEFAULT_SIM_SEED);
+  assert.equal(migrated.selectedStyle, 'sage');
+  assert.equal(migrated.activeStory, 2);
+
+  const hydrated = parseSavedNeighborhood(JSON.stringify(legacyV1));
+  assert.ok(hydrated);
+  assert.equal(hydrated.simSeed, DEFAULT_SIM_SEED);
+  assert.equal(hydrated.budget, 42000);
+
+  const serialized = serializeSavedNeighborhood({
+    ...hydrated,
+    simSeed: 987654,
+  });
+  const parsedSerialized = JSON.parse(serialized) as { schemaVersion?: number; simSeed?: number };
+  assert.equal(parsedSerialized.schemaVersion, 2);
+  assert.equal(parsedSerialized.simSeed, 987654);
+
+  // Reject invalid future schema versions
+  assert.equal(migrateSave({ ...legacyV1, schemaVersion: 999 }), null);
+});
+
+test('cloud persistence accepts legacy v1 docs without schemaVersion and rejects out-of-range schemaVersion', () => {
+  const preset = createSandboxPreset('cottage', 'center', 'linen');
+  const legacyCloudDoc = {
+    id: 'legacy_slot',
+    ownerId: 'uid_legacy',
+    name: 'Legacy Town',
+    selectedStyle: 'linen',
+    activeStory: 1,
+    budget: SANDBOX_BUDGET,
+    elapsedSeconds: 30,
+    houseCount: 1,
+    partsCount: preset.placements.length,
+    footprintSqFt: 258,
+    maxStory: 1,
+    isAutosave: false,
+    placements: preset.placements,
+  };
+  const parsedLegacy = parseCloudProjectRecord('legacy_slot', legacyCloudDoc);
+  assert.ok(parsedLegacy);
+  assert.equal(parsedLegacy.schemaVersion, 1);
+
+  assert.equal(
+    parseCloudProjectSummary('bad_ver', { ...legacyCloudDoc, schemaVersion: 999 }),
+    null,
+  );
+  assert.equal(
+    parseCloudProjectSummary('bad_ver_zero', { ...legacyCloudDoc, schemaVersion: 0 }),
+    null,
+  );
 });
 

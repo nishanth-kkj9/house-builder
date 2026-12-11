@@ -52,6 +52,7 @@ service cloud.firestore {
       return data.keys().hasAll([
           'id',
           'ownerId',
+          'schemaVersion',
           'name',
           'selectedStyle',
           'activeStory',
@@ -69,6 +70,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id',
           'ownerId',
+          'schemaVersion',
           'name',
           'selectedStyle',
           'activeStory',
@@ -86,6 +88,9 @@ service cloud.firestore {
         && isValidProjectId(data.id)
         && isValidId(data.ownerId)
         && data.ownerId == request.auth.uid
+        && data.schemaVersion is int
+        && data.schemaVersion >= 1
+        && data.schemaVersion <= 100
         && data.name is string
         && data.name.size() >= 1
         && data.name.size() <= 60
@@ -179,6 +184,7 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/users/$(userId))
           && (
             incoming().diff(existing()).affectedKeys().hasOnly([
+              'schemaVersion',
               'name',
               'selectedStyle',
               'activeStory',

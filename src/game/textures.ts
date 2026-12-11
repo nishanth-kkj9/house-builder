@@ -71,13 +71,23 @@ function upgradeTextureWithPhoto(
   url: string,
 ): THREE.Texture {
   if (typeof Image === 'undefined') return fallbackTex;
-  const img = new Image();
-  img.crossOrigin = 'anonymous';
-  img.onload = () => {
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    fallbackTex.needsUpdate = true;
+  const load = () => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      fallbackTex.needsUpdate = true;
+    };
+    img.src = url;
   };
-  img.src = url;
+  const win = typeof window !== 'undefined' ? (window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }) : undefined;
+  if (win && typeof win.requestIdleCallback === 'function') {
+    win.requestIdleCallback(load, { timeout: 1200 });
+  } else if (typeof setTimeout === 'function') {
+    setTimeout(load, 150);
+  } else {
+    load();
+  }
   return fallbackTex;
 }
 

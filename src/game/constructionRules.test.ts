@@ -134,9 +134,9 @@ test('inspection report summarizes multi-house counts, floor area, and max stori
   assert.equal(report.partsBuilt, multi.placements.length);
 });
 
-test('furniture phase offers 8 items, requires floor slabs, snaps flush to hardwood, and blocks duplicates', () => {
+test('furniture phase offers 10 items, requires floor slabs, snaps flush to hardwood, and blocks duplicates', () => {
   const furnitureParts = getPhaseParts(5);
-  assert.equal(furnitureParts.length, 8);
+  assert.equal(furnitureParts.length, 10);
 
   const emptyState = createInitialGameState();
   const noSlab = canPlaceSandboxPart(emptyState, 'sofa_set', 1, 1, { story: 1 });
@@ -176,9 +176,9 @@ test('furniture phase offers 8 items, requires floor slabs, snaps flush to hardw
   assert.match(overlap.reason ?? '', /already placed/i);
 });
 
-test('electronics phase offers 8 items, snaps onto hardwood/slabs, and shares bay exclusivity with furniture', () => {
+test('electronics phase offers 10 items, snaps onto hardwood/slabs, and shares bay exclusivity with furniture', () => {
   const electronicParts = getPhaseParts(6);
-  assert.equal(electronicParts.length, 8);
+  assert.equal(electronicParts.length, 10);
 
   const emptyState = createInitialGameState();
   const noSlab = canPlaceSandboxPart(emptyState, 'tv_entertainment', 1, 1, { story: 1 });
@@ -247,9 +247,9 @@ test('title showcase builds three occupied residential lots', () => {
   assert.equal(metrics.stories, 4);
 });
 
-test('plants phase offers 8 items, snaps potted plants to slabs/ground, and keeps yard trees on 1F', () => {
+test('plants phase offers 10 items, snaps potted plants to slabs/ground, and keeps yard trees on 1F', () => {
   const plantParts = getPhaseParts(7);
-  assert.equal(plantParts.length, 8);
+  assert.equal(plantParts.length, 10);
 
   const emptyState = createInitialGameState();
   // Potted plant works on 1F ground and blocks floating on 2F without a slab
@@ -281,8 +281,8 @@ test('plants phase offers 8 items, snaps potted plants to slabs/ground, and keep
 test('expanded Structure parts cover Phases 1-4 rules (cantilever balcony, arch cutout, garage door, skylight, pergola, fence)', () => {
   assert.equal(getPhaseParts(1).length, 4);
   assert.equal(getPhaseParts(2).length, 7);
-  assert.equal(getPhaseParts(3).length, 7);
-  assert.equal(getPhaseParts(4).length, 7);
+  assert.equal(getPhaseParts(3).length, 8);
+  assert.equal(getPhaseParts(4).length, 8);
 
   const empty = createInitialGameState();
 
@@ -364,9 +364,9 @@ test('new interior and electronics parts (fireplace, vanity, cinema, EV charger)
   }
 });
 
-test('animals phase offers 6 items, enforces indoor/outdoor rules, bay exclusivity, and Firestore partType limits', () => {
+test('animals phase offers 7 items, enforces indoor/outdoor rules, bay exclusivity, and Firestore partType limits', () => {
   const animalParts = getPhaseParts(8);
-  assert.equal(animalParts.length, 6);
+  assert.equal(animalParts.length, 7);
   for (const p of animalParts) {
     assert.ok(p.type.length >= 1 && p.type.length <= 40, `partType ${p.type} exceeds 40 chars`);
   }
@@ -375,7 +375,7 @@ test('animals phase offers 6 items, enforces indoor/outdoor rules, bay exclusivi
     (sum, pid) => sum + getPhaseParts(pid).length,
     0,
   );
-  assert.equal(totalParts, 55);
+  assert.equal(totalParts, 64);
 
   const emptyState = createInitialGameState();
   // Indoor animals allowed on 1F ground, blocked on 2F without a floor slab
@@ -493,9 +493,9 @@ test('inspection report grades include livabilityScore and decorCount from furni
   assert.ok(['A+', 'A'].includes(report.grade));
 });
 
-test('village phase 9 offers 10 civic/street parts within 40-char Firestore limit and supports 65 total parts', () => {
+test('village phase 9 offers 14 civic/street parts within 40-char Firestore limit and supports 77 total parts', () => {
   const villageParts = getPhaseParts(9);
-  assert.equal(villageParts.length, 10);
+  assert.equal(villageParts.length, 14);
   for (const p of villageParts) {
     assert.ok(p.type.length >= 1 && p.type.length <= 40, `partType ${p.type} exceeds 40 chars`);
   }
@@ -503,7 +503,7 @@ test('village phase 9 offers 10 civic/street parts within 40-char Firestore limi
     (sum, pid) => sum + getPhaseParts(pid).length,
     0,
   );
-  assert.equal(totalParts, 65);
+  assert.equal(totalParts, 78);
 });
 
 test('village plaza rules allow cobble street base, snap plaza props on top at y=0.08, and block 2F civic props', () => {
@@ -701,3 +701,52 @@ test('moveSandboxPlacement relocates & rotates built objects at $0 cost and pres
   assert.equal(movedClad.moved?.variant, 'solid');
   assert.equal(movedClad.moved?.edgeKey, bareEdgeTarget.edgeKey);
 });
+
+test('12 new realistic objects validate indoor/outdoor/civic rules and Firestore 40-char constraint', () => {
+  const empty = createInitialGameState();
+  const cottage = createSandboxPreset('cottage', 'center');
+  const houseState = { ...empty, sandboxPlacements: cottage.placements };
+
+  // Indoor furniture & electronics snap flush to 1F hardwood inside cottage and require slabs
+  for (const indoorPart of [
+    'grand_piano',
+    'library_reading_nook',
+    'vinyl_hifi_console',
+    'home_gym_rack',
+  ] as const) {
+    assert.ok(indoorPart.length <= 40);
+    assert.equal(canPlaceSandboxPart(empty, indoorPart, 1, 1, { story: 1 }).ok, false);
+    assert.equal(canPlaceSandboxPart(houseState, indoorPart, 1, 0, { story: 1 }).ok, true);
+    const target = resolveSandboxPlacementTarget(-1, -2, indoorPart, 0, 1, cottage.placements);
+    assert.equal(target.worldY, 0.315);
+  }
+
+  // Outdoor yard objects stay on 1F open ground and are blocked inside house slabs or 2F
+  for (const yardPart of [
+    'outdoor_bbq_grill',
+    'glass_greenhouse',
+    'heritage_oak_swing',
+    'beehive_apiary',
+  ] as const) {
+    assert.ok(yardPart.length <= 40);
+    assert.equal(canPlaceSandboxPart(houseState, yardPart, 1, 0, { story: 1 }).ok, false);
+    assert.equal(canPlaceSandboxPart(houseState, yardPart, 4, 2, { story: 2 }).ok, false);
+    assert.equal(canPlaceSandboxPart(houseState, yardPart, 4, 2, { story: 1 }).ok, true);
+    const target = resolveSandboxPlacementTarget(5, 2, yardPart, 0, 1, cottage.placements);
+    assert.equal(target.worldY, 0);
+  }
+
+  // New Phase 9 civic & commercial buildings stay on 1F and avoid house slabs
+  for (const civicPart of [
+    'corner_general_store',
+    'village_windmill',
+    'village_playground',
+    'transit_bike_shelter',
+  ] as const) {
+    assert.ok(civicPart.length <= 40);
+    assert.equal(canPlaceSandboxPart(houseState, civicPart, 1, 0, { story: 1 }).ok, false);
+    assert.equal(canPlaceSandboxPart(empty, civicPart, 1, -9, { story: 2 }).ok, false);
+    assert.equal(canPlaceSandboxPart(empty, civicPart, 1, -9, { story: 1 }).ok, true);
+  }
+});
+

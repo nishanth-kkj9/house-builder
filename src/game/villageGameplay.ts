@@ -1,10 +1,16 @@
 import {
+  evaluateCommercialRoadSupply,
+  getTargetAgentCount,
+} from './agents';
+import {
   PLOT_CONFIGS,
   computeSandboxMetrics,
   type PartType,
   type PlotId,
   type SandboxPlacement,
 } from './constructionRules';
+import { DEFAULT_SIM_SEED, mulberry32 } from './rng';
+import { detectEnclosedRooms, summarizeRooms } from './rooms';
 
 export type GameMode = 'career' | 'sandbox';
 export type SimSpeed = 1 | 2 | 3;
@@ -49,6 +55,7 @@ export interface MayorDispatchOption {
   effectText: string;
   cashDelta: number;
   buff?: Omit<ActiveMayorBuff, 'remainingSeconds'> & { durationSeconds: number };
+  triggerStormSeconds?: number;
 }
 
 export interface MayorDispatchEvent {
@@ -59,12 +66,30 @@ export interface MayorDispatchEvent {
   optionB: MayorDispatchOption;
 }
 
+export interface IncomeBreakdown {
+  residentialRent: number;
+  commercialTrade: number;
+  citizenTax: number;
+  synergyBonus: number;
+  roadSupplyModifier: number;
+  weatherModifier: number;
+  upkeep: number;
+}
+
+export interface VillageSimulationOptions {
+  agentHappinessDelta?: number;
+  isStorm?: boolean;
+  winterUpkeepMultiplier?: number;
+}
+
 export interface VillageSimulationStats {
   population: number;
   happiness: number;
   grossIncomePerCycle: number;
   upkeepPerCycle: number;
   incomePerCycle: number;
+  incomeBreakdown: IncomeBreakdown;
+  disconnectedShopCount: number;
   synergyIncomeBonus: number;
   synergyLinksCount: number;
   needs: CitizenNeedsMetrics;
@@ -72,6 +97,8 @@ export interface VillageSimulationStats {
   score: number;
   rank: VillageRankInfo;
   enclosedBays: number;
+  enclosedRoomCount: number;
+  comfortableRoomCount: number;
   ambientWalkerCount: number;
   slabCount: number;
   wallCount: number;
@@ -186,7 +213,158 @@ export const MAYOR_DISPATCH_EVENTS: MayorDispatchEvent[] = [
       cashDelta: 1900,
     },
   },
+  {
+    id: 'merchants_caravan',
+    title: 'Riverland Merchant Caravan',
+    description: 'Silk and spice wagons stopped on High Street offering wholesale wares.',
+    optionA: {
+      label: 'Charter Market (-$1,500)',
+      effectText: '1.65x Income & +6% Happy for 22s',
+      cashDelta: -1500,
+      buff: {
+        id: 'caravan_charter_buff',
+        label: 'Caravan Charter (1.65x)',
+        incomeMultiplier: 1.65,
+        happinessBonus: 6,
+        durationSeconds: 22,
+      },
+    },
+    optionB: {
+      label: 'Bridge Tariff (+$2,800)',
+      effectText: 'Instant +$2,800 Customs Revenue',
+      cashDelta: 2800,
+    },
+  },
+  {
+    id: 'architect_expo',
+    title: 'Craftsmanship & Joinery Showcase',
+    description: 'Visiting architects want to tour Timber & Mortar residential lots.',
+    optionA: {
+      label: 'Host Open House (-$800)',
+      effectText: '1.35x Income & +12% Happy for 26s',
+      cashDelta: -800,
+      buff: {
+        id: 'architect_expo_buff',
+        label: 'Design Tour (+12% Happy)',
+        incomeMultiplier: 1.35,
+        happinessBonus: 12,
+        durationSeconds: 26,
+      },
+    },
+    optionB: {
+      label: 'Blueprint Royalty (+$2,200)',
+      effectText: 'Instant +$2,200 Design Grant',
+      cashDelta: 2200,
+    },
+  },
+  {
+    id: 'rain_squall_front',
+    title: 'Approaching Rain Squall',
+    description: 'Dark clouds gather over Manor Hill — sandbag streets or shelter market stalls?',
+    optionA: {
+      label: 'Reinforce Drains (-$700)',
+      effectText: 'Rainstorm clears fast (+8% Post-Rain Happy)',
+      cashDelta: -700,
+      triggerStormSeconds: 12,
+      buff: {
+        id: 'rainbow_clear_buff',
+        label: 'Fresh Air (+8% Happy)',
+        incomeMultiplier: 1.15,
+        happinessBonus: 8,
+        durationSeconds: 24,
+      },
+    },
+    optionB: {
+      label: 'Weather the Squall (+$1,200)',
+      effectText: '18s Rainstorm (-15% Trade during storm)',
+      cashDelta: 1200,
+      triggerStormSeconds: 18,
+    },
+  },
+  {
+    id: 'music_in_park',
+    title: 'Acoustic Night at the Gazebo',
+    description: 'Local musicians offer a weekend concert for residents.',
+    optionA: {
+      label: 'Fund Stage (-$600)',
+      effectText: '+14% Happiness & 1.3x Income for 24s',
+      cashDelta: -600,
+      buff: {
+        id: 'park_concert_buff',
+        label: 'Park Concert (+14% Happy)',
+        incomeMultiplier: 1.3,
+        happinessBonus: 14,
+        durationSeconds: 24,
+      },
+    },
+    optionB: {
+      label: 'Ticket Concession (+$1,700)',
+      effectText: 'Instant +$1,700 Box Office Share',
+      cashDelta: 1700,
+    },
+  },
+  {
+    id: 'founders_day',
+    title: 'Founders Day Jubilee',
+    description: 'Townfolk gather at the Clocktower to honor neighborhood builders.',
+    optionA: {
+      label: 'Grand Fireworks (-$1,600)',
+      effectText: '1.75x Income & +10% Happy for 22s',
+      cashDelta: -1600,
+      buff: {
+        id: 'founders_jubilee_buff',
+        label: 'Founders Jubilee (1.75x)',
+        incomeMultiplier: 1.75,
+        happinessBonus: 10,
+        durationSeconds: 22,
+      },
+    },
+    optionB: {
+      label: 'Civic Treasury Bond (+$3,400)',
+      effectText: 'Instant +$3,400 Civic Bond',
+      cashDelta: 3400,
+    },
+  },
 ];
+
+export function hasFountainProtection(
+  placements: SandboxPlacement[],
+  gx: number,
+  gz: number,
+): boolean {
+  return placements.some(
+    (p) => p.partType === 'plaza_fountain' && Math.hypot(p.gx - gx, p.gz - gz) <= 6.0,
+  );
+}
+
+const FLAMMABLE_FIRE_PARTS = new Set<PartType>([
+  'stud_wall',
+  'window_frame',
+  'door_frame',
+  'wall_cladding',
+  'roof_truss',
+  'roof_shingles',
+  'pergola_patio',
+  'craft_barn',
+  'bakery_cafe',
+]);
+
+export function pickFireHazardCandidate(
+  placements: SandboxPlacement[],
+  simSeed: number,
+  charredIds: readonly string[],
+): SandboxPlacement | null {
+  const charredSet = new Set(charredIds);
+  const candidates = placements.filter(
+    (p) =>
+      FLAMMABLE_FIRE_PARTS.has(p.partType) &&
+      !charredSet.has(p.id) &&
+      !hasFountainProtection(placements, p.gx, p.gz),
+  );
+  if (candidates.length === 0) return null;
+  const rand = mulberry32((simSeed ^ 0x9e3779b9) >>> 0)();
+  return candidates[Math.floor(rand * candidates.length) % candidates.length];
+}
 
 export function getPlotRequiredRankLevel(plotId: PlotId): number {
   switch (plotId) {
@@ -225,7 +403,11 @@ export function isPlotUnlockedForMode(
   return rankLevel >= getPlotRequiredRankLevel(plotId);
 }
 
-export function pickCitizenThought(stats: VillageSimulationStats, index: number): string {
+export function pickCitizenThought(
+  stats: VillageSimulationStats,
+  index: number,
+  simSeed = DEFAULT_SIM_SEED,
+): string {
   const pool: string[] = [];
   if (stats.bakeryCount > 0) pool.push('Fresh croissants from the Bakery!');
   if (stats.fountainCount > 0) pool.push('The Town Fountain feels so peaceful.');
@@ -235,7 +417,8 @@ export function pickCitizenThought(stats: VillageSimulationStats, index: number)
   if (stats.needs.civic < 50) pool.push('More streetlamps & cobble walkways please!');
   if (stats.needs.nature < 50) pool.push('A few trees or flower beds would brighten the block.');
   if (pool.length === 0) pool.push('Excited to watch our village grow!');
-  return pool[index % pool.length];
+  const rand = mulberry32((simSeed ^ Math.imul(index + 1, 2654435761)) >>> 0)();
+  return pool[Math.floor(rand * pool.length) % pool.length];
 }
 
 const SLAB_PARTS = new Set<PartType>([
@@ -263,6 +446,8 @@ const INTERIOR_PARTS = new Set<PartType>([
   'staircase_unit',
   'fireplace_hearth',
   'bathroom_vanity',
+  'grand_piano',
+  'library_reading_nook',
   'tv_entertainment',
   'refrigerator_unit',
   'washer_dryer',
@@ -271,6 +456,8 @@ const INTERIOR_PARTS = new Set<PartType>([
   'home_server_solar',
   'home_theater_projector',
   'ev_wall_charger',
+  'vinyl_hifi_console',
+  'home_gym_rack',
 ]);
 
 const NATURE_PET_PARTS = new Set<PartType>([
@@ -282,12 +469,16 @@ const NATURE_PET_PARTS = new Set<PartType>([
   'cypress_hedge',
   'bamboo_planter',
   'koi_water_garden',
+  'glass_greenhouse',
+  'heritage_oak_swing',
+  'outdoor_bbq_grill',
   'golden_retriever',
   'tabby_cat_tree',
   'aquarium_fish_tank',
   'backyard_chicken_coop',
   'songbird_bath_feeder',
   'cottontail_bunny_hutch',
+  'beehive_apiary',
 ]);
 
 const ROAD_PARTS = new Set<PartType>(['cobble_street', 'timber_bridge', 'front_walkway']);
@@ -304,12 +495,20 @@ export function getPartAuraSpec(partType: PartType): PartAuraSpec | null {
   switch (partType) {
     case 'bakery_cafe':
       return { radiusTiles: 6.5, colorHex: 0xf59e0b, incomePerHome: 160, happinessPerHome: 3, role: 'commerce' };
+    case 'corner_general_store':
+      return { radiusTiles: 6.5, colorHex: 0x34d399, incomePerHome: 155, happinessPerHome: 3, role: 'commerce' };
     case 'market_stall':
       return { radiusTiles: 5.5, colorHex: 0xfbbf24, incomePerHome: 105, happinessPerHome: 2, role: 'commerce' };
     case 'clock_tower':
       return { radiusTiles: 8.5, colorHex: 0x38bdf8, incomePerHome: 130, happinessPerHome: 4, role: 'civic' };
+    case 'village_windmill':
+      return { radiusTiles: 7.5, colorHex: 0xfbbf24, incomePerHome: 125, happinessPerHome: 3, role: 'civic' };
     case 'plaza_fountain':
       return { radiusTiles: 6.0, colorHex: 0x38bdf8, incomePerHome: 90, happinessPerHome: 4, role: 'civic' };
+    case 'village_playground':
+      return { radiusTiles: 5.5, colorHex: 0xfb7185, incomePerHome: 85, happinessPerHome: 4, role: 'civic' };
+    case 'transit_bike_shelter':
+      return { radiusTiles: 5.0, colorHex: 0x38bdf8, incomePerHome: 75, happinessPerHome: 3, role: 'civic' };
     case 'village_gazebo':
     case 'craft_barn':
       return { radiusTiles: 5.5, colorHex: 0x34d399, incomePerHome: 95, happinessPerHome: 3, role: 'civic' };
@@ -381,7 +580,10 @@ export function evaluatePlacementSynergy(
   for (const p of placements) {
     const isTarget =
       SLAB_PARTS.has(p.partType) ||
-      (spec.role === 'road' && (p.partType === 'bakery_cafe' || p.partType === 'market_stall'));
+      (spec.role === 'road' &&
+        (p.partType === 'bakery_cafe' ||
+          p.partType === 'market_stall' ||
+          p.partType === 'corner_general_store'));
     if (!isTarget) continue;
     const dist = Math.hypot(p.gx - gx, p.gz - gz);
     if (dist <= spec.radiusTiles) {
@@ -429,8 +631,10 @@ export function computeVillageRank(score: number): VillageRankInfo {
 export function computeVillageSimulation(
   placements: SandboxPlacement[],
   activeBuff?: ActiveMayorBuff | null,
+  options?: VillageSimulationOptions,
 ): VillageSimulationStats {
   const metrics = computeSandboxMetrics(placements);
+  const supplyAudit = evaluateCommercialRoadSupply(placements);
 
   let slabCount = 0;
   let finishCount = 0;
@@ -444,6 +648,10 @@ export function computeVillageSimulation(
   let villagerPairCount = 0;
   let upperStoryCount = 0;
   let gazeboOrBarnCount = 0;
+  let generalStoreCount = 0;
+  let windmillCount = 0;
+  let playgroundCount = 0;
+  let transitCount = 0;
 
   const slabKeys = new Set<string>();
   const slabBays: SandboxPlacement[] = [];
@@ -465,6 +673,10 @@ export function computeVillageSimulation(
     if (p.partType === 'clock_tower') clockTowerCount++;
     if (p.partType === 'village_folk') villagerPairCount++;
     if (p.partType === 'village_gazebo' || p.partType === 'craft_barn') gazeboOrBarnCount++;
+    if (p.partType === 'corner_general_store') generalStoreCount++;
+    if (p.partType === 'village_windmill') windmillCount++;
+    if (p.partType === 'village_playground') playgroundCount++;
+    if (p.partType === 'transit_bike_shelter') transitCount++;
     if (p.story > 1) upperStoryCount++;
 
     const spec = getPartAuraSpec(p.partType);
@@ -499,13 +711,20 @@ export function computeVillageSimulation(
   }
   synergyHappinessBonus = Math.min(14, synergyHappinessBonus);
 
-  const enclosedBays = Math.min(
-    slabKeys.size,
-    Math.floor((metrics.wallCount + metrics.roofCount * 2) / 3),
-  );
+  const detectedRooms = detectEnclosedRooms(placements);
+  const roomSummary = summarizeRooms(detectedRooms);
+  const enclosedBays = roomSummary.totalBays;
 
   const homeResidents = enclosedBays * 2 + Math.min(8, Math.floor(interiorCount / 2));
-  const civicVisitors = bakeryCount * 4 + stallCount * 2 + clockTowerCount * 3 + gazeboOrBarnCount * 2;
+  const civicVisitors =
+    bakeryCount * 4 +
+    generalStoreCount * 3 +
+    windmillCount * 3 +
+    stallCount * 2 +
+    clockTowerCount * 3 +
+    gazeboOrBarnCount * 2 +
+    playgroundCount * 2 +
+    transitCount * 2;
   const population =
     placements.length === 0
       ? 0
@@ -531,7 +750,9 @@ export function computeVillageSimulation(
           Math.round(
             20 +
               bakeryCount * 38 +
+              generalStoreCount * 34 +
               stallCount * 24 +
+              windmillCount * 16 +
               gazeboOrBarnCount * 16 +
               Math.min(18, connectedClusterKeys.size * 6),
           ),
@@ -545,6 +766,7 @@ export function computeVillageSimulation(
             22 +
               Math.min(48, natureOrPetCount * 14) +
               fountainCount * 18 +
+              playgroundCount * 10 +
               Math.min(12, synergyHappinessBonus * 2),
           ),
         );
@@ -558,6 +780,9 @@ export function computeVillageSimulation(
               Math.min(32, metrics.roadCount * 3) +
               Math.min(22, lampCount * 7) +
               clockTowerCount * 20 +
+              windmillCount * 12 +
+              playgroundCount * 14 +
+              transitCount * 14 +
               fountainCount * 12,
           ),
         );
@@ -571,16 +796,22 @@ export function computeVillageSimulation(
 
   let topDemand: string | null = null;
   if (placements.length > 0) {
-    const ranked = [
-      { key: 'shelter', val: shelterNeed, tip: 'Roof & furnish homes to lift Shelter' },
-      { key: 'commerce', val: commerceNeed, tip: 'Add Bakery or Market Stalls for Trade' },
-      { key: 'nature', val: natureNeed, tip: 'Place gardens, trees, or pets near homes' },
-      { key: 'civic', val: civicNeed, tip: 'Lay Cobble streets & Lamps for Night Light' },
-    ].sort((a, b) => a.val - b.val);
-    if (ranked[0].val < 75) {
-      topDemand = ranked[0].tip;
+    if (supplyAudit.disconnectedShops > 0) {
+      topDemand = `Connect ${supplyAudit.disconnectedShops} off-road shop${
+        supplyAudit.disconnectedShops > 1 ? 's' : ''
+      } with Cobble Streets!`;
     } else {
-      topDemand = 'Citizens thriving — expand district skylines!';
+      const ranked = [
+        { key: 'shelter', val: shelterNeed, tip: 'Roof & furnish homes to lift Shelter' },
+        { key: 'commerce', val: commerceNeed, tip: 'Add Bakery, General Store or Stalls for Trade' },
+        { key: 'nature', val: natureNeed, tip: 'Place gardens, trees, or pets near homes' },
+        { key: 'civic', val: civicNeed, tip: 'Lay Cobble streets, Lamps & Civic Parks' },
+      ].sort((a, b) => a.val - b.val);
+      if (ranked[0].val < 75) {
+        topDemand = ranked[0].tip;
+      } else {
+        topDemand = 'Citizens thriving — expand district skylines!';
+      }
     }
   }
 
@@ -588,7 +819,14 @@ export function computeVillageSimulation(
   if (placements.length > 0) {
     const needAvg = (shelterNeed + commerceNeed + natureNeed + civicNeed) / 4;
     const buffHappy = activeBuff ? activeBuff.happinessBonus : 0;
-    const rawHappy = 42 + needAvg * 0.44 + Math.min(14, synergyHappinessBonus) + buffHappy;
+    const agentHappyDelta = options?.agentHappinessDelta ?? 0;
+    const rawHappy =
+      42 +
+      needAvg * 0.44 +
+      Math.min(14, synergyHappinessBonus) +
+      roomSummary.comfortHappinessBonus +
+      buffHappy +
+      agentHappyDelta;
     happiness = Math.min(100, Math.max(45, Math.round(rawHappy)));
   }
 
@@ -596,33 +834,49 @@ export function computeVillageSimulation(
   let grossIncome = 0;
   let upkeep = 0;
   let netIncome = 0;
+  let residentialRent = 0;
+  let commercialTrade = 0;
+  let citizenTax = 0;
+  let roadSupplyModifier = 0;
+  let weatherModifier = 0;
+
   if (placements.length > 0) {
-    const residentialRent = enclosedBays * 220 + slabCount * 45;
-    const commercialTrade =
+    residentialRent = enclosedBays * 220 + slabCount * 45;
+    commercialTrade =
       stallCount * 420 +
       bakeryCount * 780 +
+      generalStoreCount * 740 +
+      windmillCount * 620 +
       clockTowerCount * 520 +
       gazeboOrBarnCount * 480 +
+      transitCount * 280 +
+      playgroundCount * 240 +
       fountainCount * 260;
-    const citizenTax = population * 65;
+    citizenTax = population * 65;
+    roadSupplyModifier = supplyAudit.modifierPerCycle;
     const happinessMultiplier = 0.78 + (happiness / 100) * 0.72;
     const buffIncomeMultiplier = activeBuff ? activeBuff.incomeMultiplier : 1;
+    const baseSub = Math.max(
+      0,
+      residentialRent + commercialTrade + citizenTax + synergyIncomeBonus + roadSupplyModifier,
+    );
+    const scaledGross = Math.round(baseSub * happinessMultiplier * buffIncomeMultiplier);
+    if (options?.isStorm) {
+      weatherModifier = -Math.round(scaledGross * 0.15);
+    }
+    grossIncome = Math.max(450, scaledGross + weatherModifier);
 
-    grossIncome = Math.max(
-      450,
-      Math.round(
-        (residentialRent + commercialTrade + citizenTax + synergyIncomeBonus) *
-          happinessMultiplier *
-          buffIncomeMultiplier,
-      ),
-    );
-    upkeep = Math.round(
+    const rawUpkeep =
       slabCount * 10 +
-        lampCount * 22 +
-        metrics.roadCount * 6 +
-        fountainCount * 65 +
-        clockTowerCount * 85,
-    );
+      lampCount * 22 +
+      metrics.roadCount * 6 +
+      fountainCount * 65 +
+      clockTowerCount * 85 +
+      generalStoreCount * 45 +
+      windmillCount * 55 +
+      playgroundCount * 25 +
+      transitCount * 20;
+    upkeep = Math.round(rawUpkeep * (options?.winterUpkeepMultiplier ?? 1));
     netIncome = Math.max(250, grossIncome - upkeep);
   }
 
@@ -638,8 +892,7 @@ export function computeVillageSimulation(
     (metrics.stories - 1) * 75;
 
   const rank = computeVillageRank(score);
-  const ambientWalkerCount =
-    population <= 0 ? 0 : Math.min(6, Math.max(1, Math.floor(population / 4)));
+  const ambientWalkerCount = getTargetAgentCount(population, placements.length > 0);
 
   return {
     population,
@@ -647,6 +900,16 @@ export function computeVillageSimulation(
     grossIncomePerCycle: grossIncome,
     upkeepPerCycle: upkeep,
     incomePerCycle: netIncome,
+    incomeBreakdown: {
+      residentialRent,
+      commercialTrade,
+      citizenTax,
+      synergyBonus: synergyIncomeBonus,
+      roadSupplyModifier,
+      weatherModifier,
+      upkeep,
+    },
+    disconnectedShopCount: supplyAudit.disconnectedShops,
     synergyIncomeBonus,
     synergyLinksCount,
     needs,
@@ -654,6 +917,8 @@ export function computeVillageSimulation(
     score,
     rank,
     enclosedBays,
+    enclosedRoomCount: roomSummary.totalRooms,
+    comfortableRoomCount: roomSummary.comfortableRooms,
     ambientWalkerCount,
     slabCount,
     wallCount: metrics.wallCount,

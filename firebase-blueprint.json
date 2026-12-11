@@ -57,6 +57,10 @@
           "pattern": "^[a-zA-Z0-9_\\-]+$",
           "description": "Owner Firebase Auth UID"
         },
+        "schemaVersion": {
+          "type": "integer",
+          "description": "Save payload schema version (1-100)"
+        },
         "name": {
           "type": "string",
           "minLength": 1,
@@ -118,6 +122,7 @@
       "required": [
         "id",
         "ownerId",
+        "schemaVersion",
         "name",
         "selectedStyle",
         "activeStory",

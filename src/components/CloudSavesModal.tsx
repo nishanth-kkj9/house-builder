@@ -4,6 +4,12 @@ import {
   PROJECT_NAME_MAX_LENGTH,
   type CloudProjectSummary,
 } from '../game/cloudPersistence';
+import {
+  LOCAL_SLOT_IDS,
+  type LocalSaveSlotRecord,
+  type LocalSlotId,
+} from '../game/localSaveStorage';
+import { LocalSlotsTab } from './LocalSlotsTab';
 
 interface CloudSavesModalProps {
   open: boolean;
@@ -16,6 +22,8 @@ interface CloudSavesModalProps {
   loadingProjects: boolean;
   savingProject: boolean;
   actionError: string | null;
+  localSlots: LocalSaveSlotRecord[];
+  loadingLocalSlots: boolean;
   currentPartsCount: number;
   onClose: () => void;
   onSignIn: () => void;
@@ -28,6 +36,10 @@ interface CloudSavesModalProps {
   onLoad: (projectId: string) => Promise<void>;
   onRename: (projectId: string, newName: string) => Promise<void>;
   onDelete: (projectId: string) => Promise<void>;
+  onRefreshLocal: () => Promise<void>;
+  onSaveLocalSlot: (slotId: LocalSlotId, name?: string) => Promise<void>;
+  onLoadLocalSlot: (slotId: LocalSlotId) => Promise<void>;
+  onDeleteLocalSlot: (slotId: LocalSlotId) => Promise<void>;
 }
 
 function formatSavedTime(ms: number): string {
@@ -55,6 +67,8 @@ export const CloudSavesModal: React.FC<CloudSavesModalProps> = ({
   loadingProjects,
   savingProject,
   actionError,
+  localSlots,
+  loadingLocalSlots,
   currentPartsCount,
   onClose,
   onSignIn,
@@ -67,19 +81,27 @@ export const CloudSavesModal: React.FC<CloudSavesModalProps> = ({
   onLoad,
   onRename,
   onDelete,
+  onRefreshLocal,
+  onSaveLocalSlot,
+  onLoadLocalSlot,
+  onDeleteLocalSlot,
 }) => {
+  const [activeTab, setActiveTab] = useState<'local' | 'cloud'>('local');
   const [newName, setNewName] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
   const [slowPopupHint, setSlowPopupHint] = useState(false);
 
   useEffect(() => {
-    if (!open) {
+    if (open) {
+      setActiveTab(user ? 'cloud' : 'local');
+      void onRefreshLocal();
+    } else {
       setEditingId(null);
       setEditingName('');
       setSlowPopupHint(false);
     }
-  }, [open]);
+  }, [open, user, onRefreshLocal]);
 
   useEffect(() => {
     if (!authBusy) {
@@ -124,7 +146,7 @@ export const CloudSavesModal: React.FC<CloudSavesModalProps> = ({
         <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-3 shrink-0">
           <div>
             <div className="text-[11px] font-semibold tracking-wider uppercase text-[#d4a36a]">
-              Cloud Storage
+              Save Storage · Schema v2
             </div>
             <h2 id="cloud-saves-title" className="font-display text-xl font-bold text-white mt-0.5">
               Saved Neighborhoods
@@ -132,7 +154,7 @@ export const CloudSavesModal: React.FC<CloudSavesModalProps> = ({
           </div>
           <button
             type="button"
-            aria-label="Close cloud saves"
+            aria-label="Close saves modal"
             onClick={onClose}
             className="w-8 h-8 rounded-lg bg-[#1e2631] hover:bg-[#2a3544] text-[#cbd5e1] hover:text-white flex items-center justify-center text-sm font-semibold cursor-pointer"
           >
@@ -140,15 +162,52 @@ export const CloudSavesModal: React.FC<CloudSavesModalProps> = ({
           </button>
         </div>
 
+        {/* Local / Cloud Tabs */}
+        <div className="px-5 pt-3 pb-2 border-b border-white/10 bg-[#12171f] flex gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setActiveTab('local')}
+            className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+              activeTab === 'local'
+                ? 'bg-[#d4a36a] text-[#14181f]'
+                : 'bg-[#1b222c] text-[#cbd5e1] hover:bg-[#242e3b]'
+            }`}
+          >
+            Local ({localSlots.length}/{LOCAL_SLOT_IDS.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('cloud')}
+            className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+              activeTab === 'cloud'
+                ? 'bg-[#d4a36a] text-[#14181f]'
+                : 'bg-[#1b222c] text-[#cbd5e1] hover:bg-[#242e3b]'
+            }`}
+          >
+            Cloud {user ? `(${projects.length})` : ''}
+          </button>
+        </div>
+
         {/* Body */}
         <div className="p-5 space-y-4 overflow-y-auto flex-1 min-h-0">
-          {(authError || actionError) && (
+          {(authError || actionError) && activeTab === 'cloud' && (
             <div className="px-3.5 py-2.5 rounded-lg bg-[#3b1f22] border border-[#f87171]/40 text-xs text-[#fecaca]">
               {actionError || authError}
             </div>
           )}
 
-          {!authReady ? (
+          {activeTab === 'local' ? (
+            <LocalSlotsTab
+              localSlots={localSlots}
+              loadingLocalSlots={loadingLocalSlots}
+              savingProject={savingProject}
+              currentPartsCount={currentPartsCount}
+              onRefreshLocal={onRefreshLocal}
+              onSaveLocalSlot={onSaveLocalSlot}
+              onLoadLocalSlot={onLoadLocalSlot}
+              onDeleteLocalSlot={onDeleteLocalSlot}
+            />
+          ) : !authReady ? (
             <div className="bg-[#1b222c] border border-white/10 rounded-xl p-6 text-center text-xs text-[#cbd5e1]">
               Checking for an existing signed-in account...
             </div>
@@ -261,7 +320,7 @@ export const CloudSavesModal: React.FC<CloudSavesModalProps> = ({
               )}
 
               <p className="text-[11px] text-[#9aa3ad]">
-                Local browser saving remains active even without signing in.
+                Switch to the Local tab anytime to save or load browser IndexedDB slots offline.
               </p>
             </div>
           ) : (

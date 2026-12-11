@@ -1,8 +1,10 @@
+import { classifyPartSfx, villageAudio2 } from './audio2';
 import type { PartType } from './constructionRules';
 
 class ConstructionAudioSynth {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private volumeScale = 0.85;
   private streakCount = 0;
   private lastPlaceMs = 0;
 
@@ -12,6 +14,15 @@ class ConstructionAudioSynth {
 
   public isMuted(): boolean {
     return this.muted;
+  }
+
+  public setVolume(volume: number) {
+    if (!Number.isFinite(volume)) return;
+    this.volumeScale = Math.max(0, Math.min(1, volume));
+  }
+
+  public getVolume(): number {
+    return this.volumeScale;
   }
 
   private ensureContext(): AudioContext | null {
@@ -35,9 +46,6 @@ class ConstructionAudioSynth {
   }
 
   public playPlacement(partType: PartType, synergyLinks = 0) {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (nowMs - this.lastPlaceMs < 1800) {
       this.streakCount = Math.min(5, this.streakCount + 1);
@@ -48,6 +56,10 @@ class ConstructionAudioSynth {
 
     const pentatonic = [1, 1.122, 1.26, 1.498, 1.682, 2.0];
     const streakPitch = pentatonic[this.streakCount];
+    villageAudio2.playSfx(classifyPartSfx(partType), streakPitch);
+
+    const ctx = this.ensureContext();
+    if (!ctx) return;
 
     const now = ctx.currentTime;
     const p = this.pitchFactor() * (0.9 + (streakPitch - 1) * 0.35);
@@ -114,7 +126,8 @@ class ConstructionAudioSynth {
       partType === 'espresso_microwave' ||
       partType === 'home_server_solar' ||
       partType === 'home_theater_projector' ||
-      partType === 'ev_wall_charger'
+      partType === 'ev_wall_charger' ||
+      partType === 'metal_roof'
     ) {
       // Crisp smart appliance chime + relay click
       this.playTone(ctx, now, 'sine', 660 * p, 880 * p, 0.09, 0.14);
@@ -172,6 +185,7 @@ class ConstructionAudioSynth {
   }
 
   public playDemolish() {
+    villageAudio2.playSfx('demolish');
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -187,6 +201,7 @@ class ConstructionAudioSynth {
   }
 
   public playPhaseComplete() {
+    villageAudio2.playSfx('fanfare', 1.0);
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -197,6 +212,7 @@ class ConstructionAudioSynth {
   }
 
   public playHouseComplete() {
+    villageAudio2.playSfx('fanfare', 1.12);
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -207,6 +223,7 @@ class ConstructionAudioSynth {
   }
 
   public playIncomeChime() {
+    villageAudio2.playSfx('coins');
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -215,6 +232,7 @@ class ConstructionAudioSynth {
   }
 
   public playContractComplete() {
+    villageAudio2.playSfx('fanfare', 1.06);
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -256,8 +274,9 @@ class ConstructionAudioSynth {
     osc.frequency.setValueAtTime(freqStart, start);
     osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), start + duration);
 
+    const scaledPeak = Math.max(0.0002, gainPeak * this.volumeScale);
     gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.linearRampToValueAtTime(gainPeak, start + 0.012);
+    gain.gain.linearRampToValueAtTime(scaledPeak, start + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
 
     osc.connect(gain);
@@ -286,8 +305,9 @@ class ConstructionAudioSynth {
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(filterFreq, start);
 
+    const scaledPeak = Math.max(0.0002, gainPeak * this.volumeScale);
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(gainPeak, start);
+    gain.gain.setValueAtTime(scaledPeak, start);
     gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
 
     src.connect(filter);
